@@ -1,0 +1,183 @@
+#define BOTAO 2
+#define PIEZO 3
+#define D1 11
+#define D2 12
+#define D3 13
+
+bool ligado = false;
+bool botaoAnterior = HIGH;
+unsigned long inicio = 0;
+unsigned long tempoAtual = 0;
+
+int digitoAtual = 0;
+unsigned long ultimoMultiplex = 0;
+const int intervaloMultiplex = 70;   
+unsigned long ultimoSerial = 0;
+const int intervaloSerial = 1;   
+void disp();
+void vitoria();
+void derrota();
+
+bool outState = false;
+int buttonState = HIGH;
+int lastButtonState = LOW;
+unsigned long lastDebounceTime = 0;
+unsigned long debounceDelay = 50;
+bool bot() {
+   
+  int reading = digitalRead(2);
+  
+  if (reading != lastButtonState) {
+   
+    lastDebounceTime = millis();
+  }
+
+  if ((millis() - lastDebounceTime) > debounceDelay) {
+    
+    if (reading != buttonState) {
+      buttonState = reading;
+
+      if (buttonState == HIGH) {
+        outState = !outState;
+      }
+    }
+  }
+  lastButtonState = reading;
+  return outState;
+}
+
+int numero, unidade, dezena, centena, show = 0;
+uint8_t numeros[] = {0x3F, 0X06, 0X5B, 0X4F, 0X66, 0X6D, 0X7D, 0X07, 0X7F, 0X6F};
+int dnum = 0;
+
+void setup(){
+  Serial.begin(9600);
+  pinMode(2, INPUT_PULLUP);
+  pinMode(13, OUTPUT);
+  pinMode(PIEZO, OUTPUT);
+  for(int i = 4; i <= 10; i++){
+    pinMode(i,OUTPUT);
+  }
+}
+
+void loop(){
+  disp();
+ 
+}
+
+void disp(){
+  bool botao = digitalRead(BOTAO);
+
+ 
+  if(botao == LOW && botaoAnterior == HIGH){
+    delay(20); // debounce
+    ligado = !ligado;
+
+    if(ligado){
+      inicio = millis();
+      tempoAtual = 0;
+      Serial.println("Cronometro iniciado!");
+    } else {
+      Serial.print("Cronometro parado em: ");
+      Serial.println(tempoAtual);
+
+      if(tempoAtual >= 490 && tempoAtual <= 510){
+        Serial.println("ACERTO! Tocando piezo!");
+        vitoria();
+      } else {
+        Serial.println("Errou!");
+        derrota();
+      }
+    }
+  }
+  botaoAnterior = botao;
+
+  if(ligado){
+    tempoAtual = millis() - inicio;
+    if(tempoAtual > 999) tempoAtual = 999;
+
+    
+    if(millis() - ultimoSerial >= intervaloSerial){
+      ultimoSerial = millis();
+      Serial.println(tempoAtual);
+    }
+  }
+  numero = tempoAtual;
+  unidade = numero % 10;
+  dezena = (numero / 10) % 10;
+  centena = (numero / 100) % 10;
+
+  show = numeros[unidade];
+  
+  switch (dnum) {
+    case 0:
+      digitalWrite(D1, 1);
+      digitalWrite(D2, 0);
+      digitalWrite(D3, 0);
+      show = numeros[unidade];
+      dnum = 1;
+      break;
+    case 1:
+      digitalWrite(D1, 0);
+      digitalWrite(D2, 1);
+      digitalWrite(D3, 0);
+      show = numeros[dezena];
+      dnum = 2;
+      break;
+    case 2:
+      digitalWrite(D1, 0);
+      digitalWrite(D2, 0);
+      digitalWrite(D3, 1);
+      show = numeros[centena];
+      dnum = 0;
+      break;
+    
+  }
+  
+  digitalWrite(10, show & 0b00000001);
+  digitalWrite(9, show & 0b00000010);
+  digitalWrite(8, show & 0b00000100);
+  digitalWrite(7, show & 0b00001000);
+  digitalWrite(6, show & 0b00010000);
+  digitalWrite(5, show & 0b00100000);
+  digitalWrite(4, show & 0b01000000);
+  
+  if(!ligado){delay(250);}
+}
+void vitoria() {
+ 
+   int tempo = 140;
+   int melodia[] = {
+  740,8, 740,8, 587,8, 494,8, 0,8, 494,8, 0,8, 659,8,
+  0,8, 659,8, 0,8, 659,8, 831,8, 831,8, 880,8, 988,8,
+  880,8, 880,8, 880,8, 659,8, 0,8, 587,8, 0,8, 740,8,
+  0,8, 740,8, 0,8, 740,8, 659,8, 659,8, 740,8, 659,8
+};
+   int notas = sizeof(melodia) / sizeof(melodia[0]) / 2;
+  int semibreve = (60000 * 4) / tempo;
+
+  for (int i = 0; i < notas * 2; i += 2) {
+    int freq = melodia[i];
+    int dur = semibreve / melodia[i + 1];
+
+    if (freq > 0) tone(PIEZO, freq, dur * 0.9);
+    delay(dur);
+    noTone(PIEZO);
+  }
+}
+
+void derrota() {
+ 
+  int notas[] = { 523, 392, 330, 262 }; 
+  int duracao = 250;
+
+  for (int i = 0; i < 4; i++) {
+    tone(PIEZO, notas[i], duracao);
+    delay(duracao + 50);
+  }
+
+ 
+  tone(PIEZO, 196, 400);
+  delay(400);
+  noTone(PIEZO);
+}
